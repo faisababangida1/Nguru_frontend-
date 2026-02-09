@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nguru | Deep Understanding</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --primary-blue: #1e40af;
+            --accent-blue: #3b82f6;
+            --dark-blue: #1e3a8a;
+            --light-blue: #eff6ff;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            min-height: 100vh;
+        }
+
+        .logo-text {
+            background: linear-gradient(135deg, var(--dark-blue) 0%, var(--accent-blue) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 800;
+        }
+
+        .search-container {
+            background: white;
+            box-shadow: 0 10px 25px -5px rgba(30, 58, 138, 0.1), 0 8px 10px -6px rgba(30, 58, 138, 0.1);
+            border-radius: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .search-container:focus-within {
+            box-shadow: 0 20px 25px -5px rgba(30, 58, 138, 0.15), 0 10px 10px -5px rgba(30, 58, 138, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .lecture-content h4 {
+            color: var(--dark-blue);
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .lecture-content p {
+            color: #334155;
+            line-height: 1.7;
+            margin-bottom: 1rem;
+        }
+
+        .lecture-content strong {
+            color: var(--primary-blue);
+        }
+
+        .lecture-content ul, .lecture-content ol {
+            margin-left: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .lecture-content li {
+            margin-bottom: 0.5rem;
+        }
+
+        /* Loading Animation */
+        .infinity-loader {
+            width: 60px;
+            height: 30px;
+            position: relative;
+        }
+
+        .infinity-loader:before, .infinity-loader:after {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 30px;
+            height: 30px;
+            border: 4px solid var(--accent-blue);
+            border-radius: 50%;
+            box-sizing: border-box;
+            animation: infinity 2s linear infinite;
+        }
+
+        .infinity-loader:after {
+            left: auto;
+            right: 0;
+            animation-delay: 1s;
+        }
+
+        @keyframes infinity {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(0.5); opacity: 0.5; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .chat-bubble {
+            position: relative;
+            max-width: 85%;
+            padding: 1rem;
+            border-radius: 1rem;
+            margin-bottom: 1rem;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        .user-bubble {
+            background: var(--primary-blue);
+            color: white;
+            margin-left: auto;
+            border-bottom-right-radius: 0.25rem;
+        }
+
+        .ai-bubble {
+            background: white;
+            color: #1e293b;
+            border: 1px solid #e2e8f0;
+            margin-right: auto;
+            border-bottom-left-radius: 0.25rem;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- CONFIGURATION ---
+        // This connects to your Railway Backend
+        const API_URL = 'https://nguru-production.up.railway.app';
+
+        const { useState, useEffect, useRef } = React;
+
+        function App() {
+            const [view, setView] = useState('home'); // home, lecture
+            const [topic, setTopic] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [lectureData, setLectureData] = useState(null);
+            const [chatHistory, setChatHistory] = useState([]);
+            const [questionInput, setQuestionInput] = useState('');
+            const [userId, setUserId] = useState('');
+            const chatEndRef = useRef(null);
+
+            // Create a random user ID on first load
+            useEffect(() => {
+                const storedId = localStorage.getItem('nguru_user_id');
+                if (storedId) {
+                    setUserId(storedId);
+                } else {
+                    const newId = 'user_' + Math.random().toString(36).substr(2, 9);
+                    localStorage.setItem('nguru_user_id', newId);
+                    setUserId(newId);
+                }
+            }, []);
+
+            // Scroll to bottom of chat
+            useEffect(() => {
+                if (chatEndRef.current) {
+                    chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+                }
+            }, [chatHistory, loading]);
+
+            const handleExplore = async (e) => {
+                e.preventDefault();
+                if (!topic.trim()) return;
+
+                setLoading(true);
+                try {
+                    const response = await fetch(`${API_URL}/api/lecture`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ topic, userId })
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        setLectureData(data);
+                        setView('lecture');
+                        setChatHistory([]); // Reset chat for new topic
+                    } else {
+                        alert('Error: ' + (data.error || 'Failed to generate lecture'));
+                    }
+                } catch (err) {
+                    console.error(err);
+                    alert('Connection failed. Please check your internet or try again later.');
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const handleAskQuestion = async (e) => {
+                e.preventDefault();
+                if (!questionInput.trim()) return;
+
+                const userQuestion = questionInput;
+                setQuestionInput('');
+                
+                // Add user question to chat immediately
+                setChatHistory(prev => [...prev, { type: 'user', content: userQuestion }]);
+                setLoading(true);
+
+                try {
+                    const response = await fetch(`${API_URL}/api/question`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ 
+                            question: userQuestion, 
+                            userId, 
+                            topic: lectureData.topic 
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        setChatHistory(prev => [...prev, { type: 'ai', content: data.answer }]);
+                    } else {
+                        setChatHistory(prev => [...prev, { type: 'error', content: 'Sorry, I had trouble answering that.' }]);
+                    }
+                } catch (err) {
+                    setChatHistory(prev => [...prev, { type: 'error', content: 'Connection error. Please try again.' }]);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            // --- UI COMPONENTS ---
+
+            const LoadingScreen = () => (
+                <div className="flex flex-col items-center justify-center p-12 text-center">
+                    <div className="infinity-loader mb-6"></div>
+                    <h3 className="text-xl font-bold text-blue-900 mb-2">Generating Deep Understanding...</h3>
+                    <p className="text-gray-500">Constructing fundamentals for "{topic}"</p>
+                </div>
+            );
+
+            if (loading && view === 'home') {
+                return (
+                    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+                        <LoadingScreen />
+                    </div>
+                );
+            }
+
+            if (view === 'lecture' && lectureData) {
+                return (
+                    <div className="max-w-4xl mx-auto p-4 md:p-6 pb-24">
+                        {/* Header */}
+                        <div className="flex items-center justify-between mb-8">
+                            <div className="flex items-center cursor-pointer" onClick={() => setView('home')}>
+                                <i className="fas fa-arrow-left text-blue-600 mr-2"></i>
+                                <span className="text-blue-600 font-medium">Back to Explore</span>
+                            </div>
+                            <div className="text-2xl font-bold text-blue-900">Nguru</div>
+                        </div>
+
+                        {/* Main Lecture */}
+                        <div className="bg-white rounded-2xl shadow-lg p-6 md:p-10 mb-8">
+                            <div className="mb-6 border-b border-gray-100 pb-6">
+                                <h1 className="text-3xl md:text-4xl font-bold text-blue-900 mb-4">{lectureData.topic}</h1>
+                                <div className="flex items-center text-sm text-gray-500">
+                                    <span className="bg-blue-100 text-blue-800 px-3 py-1 rounded-full font-medium">Deep Dive</span>
+                                    <span className="mx-3">•</span>
+                                    <span>Fundamentals & Mechanics</span>
+                                </div>
+                            </div>
+                            
+                            <div className="lecture-content text-lg" dangerouslySetInnerHTML={{ __html: lectureData.lecture }} />
+                        </div>
+
+                        {/* Q&A Section */}
+                        <div className="bg-gray-50 rounded-2xl border border-gray-200 p-6">
+                            <h3 className="text-xl font-bold text-blue-900 mb-6 flex items-center">
+                                <i className="fas fa-comments mr-3"></i>
+                                Deepen Your Understanding
+                            </h3>
+                            
+                            <div className="mb-6 space-y-4">
+                                {chatHistory.map((msg, idx) => (
+                                    <div key={idx} className={`chat-bubble ${msg.type === 'user' ? 'user-bubble' : 'ai-bubble'}`}>
+                                        <div dangerouslySetInnerHTML={{ __html: msg.content }} />
+                                    </div>
+                                ))}
+                                {loading && (
+                                    <div className="chat-bubble ai-bubble flex items-center">
+                                        <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce mr-1"></div>
+                                        <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce mr-1 delay-75"></div>
+                                        <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce delay-150"></div>
+                                    </div>
+                                )}
+                                <div ref={chatEndRef} />
+                            </div>
+
+                            <form onSubmit={handleAskQuestion} className="relative">
+                                <input
+                                    type="text"
+                                    value={questionInput}
+                                    onChange={(e) => setQuestionInput(e.target.value)}
+                                    placeholder="Ask a follow-up question about any part you didn't understand..."
+                                    className="w-full p-4 pr-12 rounded-xl border border-gray-300 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all"
+                                    disabled={loading}
+                                />
+                                <button 
+                                    type="submit" 
+                                    className="absolute right-3 top-3 text-blue-600 p-2 hover:bg-blue-50 rounded-lg transition-colors"
+                                    disabled={loading || !questionInput.trim()}
+                                >
+                                    <i className="fas fa-paper-plane text-xl"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                );
+            }
+
+            // Home View
+            return (
+                <div className="min-h-screen flex flex-col items-center justify-center p-4">
+                    <div className="w-full max-w-2xl text-center">
+                        {/* Logo */}
+                        <div className="mb-8">
+                            <h1 className="text-6xl font-black mb-2 logo-text tracking-tight">Nguru</h1>
+                            <div className="text-4xl text-blue-600">∞</div>
+                        </div>
+
+                        <h2 className="text-2xl font-medium text-gray-700 mb-2">
+                            Deep Understanding Through Curiosity
+                        </h2>
+                        <p className="text-gray-500 mb-10">
+                            Real knowledge, not illusions. Understand from the fundamentals.
+                        </p>
+
+                        {/* Search Box */}
+                        <div className="search-container p-2 mb-12">
+                            <form onSubmit={handleExplore} className="flex items-center">
+                                <input
+                                    type="text"
+                                    value={topic}
+                                    onChange={(e) => setTopic(e.target.value)}
+                                    placeholder="What do you want to truly understand today?"
+                                    className="flex-1 p-4 text-lg outline-none rounded-l-lg"
+                                />
+                                <button 
+                                    type="submit"
+                                    className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-4 rounded-lg font-bold transition-colors text-lg"
+                                >
+                                    Explore
+                                </button>
+                            </form>
+                        </div>
+
+                        {/* Examples */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+                            {['How does a car engine work?', 'Why is the sky blue?', 'How does the internet work?', 'How do airplanes fly?'].map((item, i) => (
+                                <div 
+                                    key={i}
+                                    onClick={() => setTopic(item)}
+                                    className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 cursor-pointer hover:shadow-md hover:border-blue-200 transition-all"
+                                >
+                                    <span className="text-blue-600 mr-2">➜</span> {item}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    
+                    <footer className="mt-16 text-gray-400 text-sm">
+                        © 2026 Nguru Education. Built by Faisal Babangida.
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+  </html>
+  
